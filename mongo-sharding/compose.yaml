@@ -1,0 +1,95 @@
+name: mongo-sharding
+
+x-mongo-service: &mongo-service
+  image: dh-mirror.gitverse.ru/mongo:latest
+  restart: unless-stopped
+  healthcheck:
+    test:
+      - CMD
+      - mongosh
+      - --quiet
+      - --eval
+      - "quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)"
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 10s
+
+services:
+  configSrv:
+    <<: *mongo-service
+    container_name: configSrv
+    command:
+      - mongod
+      - --configsvr
+      - --replSet
+      - configReplSet
+      - --bind_ip_all
+      - --port
+      - "27017"
+    volumes:
+      - configSrv_data:/data/configdb
+
+  shard1-1:
+    <<: *mongo-service
+    container_name: shard1-1
+    command:
+      - mongod
+      - --shardsvr
+      - --replSet
+      - shard1
+      - --bind_ip_all
+      - --port
+      - "27017"
+    volumes:
+      - shard1-1_data:/data/db
+
+  shard2-1:
+    <<: *mongo-service
+    container_name: shard2-1
+    command:
+      - mongod
+      - --shardsvr
+      - --replSet
+      - shard2
+      - --bind_ip_all
+      - --port
+      - "27017"
+    volumes:
+      - shard2-1_data:/data/db
+
+  mongos:
+    <<: *mongo-service
+    container_name: mongos
+    command:
+      - mongos
+      - --configdb
+      - configReplSet/configSrv:27017
+      - --bind_ip_all
+      - --port
+      - "27017"
+    depends_on:
+      configSrv:
+        condition: service_started
+    ports:
+      - "27017:27017"
+
+  pymongo-api:
+    container_name: pymongo-api
+    build:
+      context: api_app
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongos:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      MONGODB_URL: "mongodb://mongos:27017"
+      MONGODB_DATABASE_NAME: "somedb"
+
+volumes:
+  configSrv_data:
+  shard1-1_data:
+  shard2-1_data:

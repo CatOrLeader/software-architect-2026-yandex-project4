@@ -1,5 +1,9 @@
 # pymongo-api
 
+## Scheme
+
+![FinalScheme.png](FinalScheme.png)
+
 ## Как запустить
 
 Запускаем mongodb и приложение
